@@ -45,6 +45,49 @@ export default function AgentActions({ emails, selectedId, onSelect }: {
                 </div>
                 {email.requestedDisc ? <p className="hint">Customer asked for %{email.requestedDisc}. Agent offered %{email.appliedDisc}.</p> : null}
                 {email.qtyLabel ? <p className="hint">{email.qtyLabel} · {fmtTRY(email.base)} {email.unit}</p> : null}
+                {email.quoteItems && email.quoteItems.length > 0 && (
+                  <div style={{ marginTop: 18, borderTop: '1px solid var(--line)', paddingTop: 14 }}>
+                    <p className="sec-t">Quote breakdown</p>
+                    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
+                      <thead>
+                        <tr style={{ color: 'var(--ink3)', borderBottom: '1px solid var(--line)' }}>
+                          <th style={{ textAlign: 'left', padding: '6px 8px', fontWeight: 500 }}>Product</th>
+                          <th style={{ textAlign: 'left', padding: '6px 8px', fontWeight: 500 }}>SKU</th>
+                          <th style={{ textAlign: 'right', padding: '6px 8px', fontWeight: 500 }}>Qty</th>
+                          <th style={{ textAlign: 'right', padding: '6px 8px', fontWeight: 500 }}>Unit price</th>
+                          <th style={{ textAlign: 'right', padding: '6px 8px', fontWeight: 500 }}>Total</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {email.quoteItems.map((item, i) => (
+                          <tr key={i}>
+                            <td style={{ padding: '7px 8px', borderBottom: '1px solid var(--line)' }}>{item.product}</td>
+                            <td style={{ padding: '7px 8px', borderBottom: '1px solid var(--line)', color: 'var(--ink3)', fontFamily: 'ui-monospace, monospace', fontSize: 11.5 }}>{item.sku}</td>
+                            <td style={{ padding: '7px 8px', borderBottom: '1px solid var(--line)', textAlign: 'right' }}>{item.qty} {item.unit}</td>
+                            <td style={{ padding: '7px 8px', borderBottom: '1px solid var(--line)', textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{fmtTRY(item.unitPrice)}</td>
+                            <td style={{ padding: '7px 8px', borderBottom: '1px solid var(--line)', textAlign: 'right', fontVariantNumeric: 'tabular-nums', fontWeight: 600 }}>{fmtTRY(item.lineTotal)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                      <tfoot>
+                        <tr style={{ borderTop: '2px solid var(--steel)', fontWeight: 700 }}>
+                          <td colSpan={4} style={{ padding: '9px 8px', textAlign: 'right' }}>Subtotal</td>
+                          <td style={{ padding: '9px 8px', textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{fmtTRY(pricing.list)}</td>
+                        </tr>
+                        {email.appliedDisc > 0 && (
+                          <tr style={{ color: 'var(--red)' }}>
+                            <td colSpan={4} style={{ padding: '4px 8px', textAlign: 'right', fontSize: 12 }}>Discount ({email.appliedDisc}%)</td>
+                            <td style={{ padding: '4px 8px', textAlign: 'right', fontSize: 12, fontVariantNumeric: 'tabular-nums' }}>-{fmtTRY(pricing.disc)}</td>
+                          </tr>
+                        )}
+                        <tr style={{ fontWeight: 700, fontSize: 16 }}>
+                          <td colSpan={4} style={{ padding: '6px 8px', textAlign: 'right' }}>Total (excl. KDV)</td>
+                          <td style={{ padding: '6px 8px', textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{fmtTRY(pricing.final)}</td>
+                        </tr>
+                      </tfoot>
+                    </table>
+                  </div>
+                )}
               </>
             ) : (
               <div style={{ fontSize: 13, color: 'var(--ink2)' }}>{email.policy}</div>

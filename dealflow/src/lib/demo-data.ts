@@ -9,6 +9,7 @@ export interface EmailData {
   requestedDisc: number | null; appliedDisc: number; policy: string;
   steps: [string, string][]; draft: string;
   route: { hold: boolean; title: string; text: string };
+  quoteItems?: { product: string; sku: string; qty: number; unit: string; unitPrice: number; lineTotal: number }[];
 }
 
 export interface DashboardData {
@@ -110,12 +111,16 @@ export const emails: EmailData[] = [
         "2.1s"
       ]
     ],
-    "draft": "Sayin Selin Hanim,\nHEA 200 48 ton: 1.736.880 TL.\n20 Ocak teslimata uygun.",
+    "draft": "Sayin Selin Hanim,\nHEA 200 profil teklifimiz asagidaki gibidir:\n\n1) HEA 200 (S355) — 30 ton x 38.200 TL/ton = 1.146.000 TL\n2) HEA 160 (S355) — 18 ton x 37.800 TL/ton = 680.400 TL\nToplam: 1.826.400 TL (%6 hacim iskontosu uygulanmistir)\n\n20 Ocak teslimata uygunuz. Detayli teklif ektedir.\n\nSaygilarimizla,\nDealFlow AI",
     "route": {
       "hold": true,
       "title": "Held for approval",
       "text": "1.74M TL > 1.5M limit. Onay gerekli."
-    }
+    },
+    "quoteItems": [
+      { "product": "HEA 200 Profil (S355JR)", "sku": "HEA-200-S355", "qty": 30, "unit": "ton", "unitPrice": 38200, "lineTotal": 1146000 },
+      { "product": "HEA 160 Profil (S355JR)", "sku": "HEA-160-S355", "qty": 18, "unit": "ton", "unitPrice": 37800, "lineTotal": 680400 }
+    ]
   },
   {
     "id": 2,
@@ -180,12 +185,16 @@ export const emails: EmailData[] = [
         "0.4s"
       ]
     ],
-    "draft": "Sayin Emre Bey,\n%8 iskonto ile 826.896 TL.",
+    "draft": "Sayin Emre Bey,\nPompa teklifimiz guncellenmistir:\n\n1) NP 65-200 Santrifuj Pompa — 8 adet x 72.400 TL = 579.200 TL\n2) NP 50-160 Santrifuj Pompa — 4 adet x 48.300 TL = 193.200 TL\nToplam: 772.400 TL (%8 iskonto uygulanmistir)\n\n%8 iskonto maksimum limitimizdir, talebiniz olan %11 maalesef karsilanamamistir.\n\nSaygilarimizla,\nDealFlow AI",
     "route": {
       "hold": true,
       "title": "Held for approval",
       "text": "%11 talep > %8 limit."
-    }
+    },
+    "quoteItems": [
+      { "product": "NP 65-200 Santrifuj Pompa", "sku": "NP-65-200", "qty": 8, "unit": "adet", "unitPrice": 72400, "lineTotal": 579200 },
+      { "product": "NP 50-160 Santrifuj Pompa", "sku": "NP-50-160", "qty": 4, "unit": "adet", "unitPrice": 48300, "lineTotal": 193200 }
+    ]
   },
   {
     "id": 3,
@@ -246,12 +255,16 @@ export const emails: EmailData[] = [
         "1.0s"
       ]
     ],
-    "draft": "Sayin Derya Hanim,\nYenileme tesekkur. Vade finans.",
+    "draft": "Sayin Derya Hanim,\n2027 yili sozlesme yenileme teklifimiz:\n\n1) Ambalaj Malzemesi Tedarigi (oluklu mukavva, strec film) — 1.640.000 TL/yil\n2) Lojistik ve Dagitim Hizmeti — 770.000 TL/yil\nToplam: 2.410.000 TL/yil\n\n90 gun vade talebiniz icin finans ekibimizle gorusme yapmaktayiz.\n\nSaygilarimizla,\nDealFlow AI",
     "route": {
       "hold": true,
       "title": "Held",
       "text": "90 gun vade politika disi."
-    }
+    },
+    "quoteItems": [
+      { "product": "Ambalaj Malzemesi Tedarigi", "sku": "AMB-2027-MAT", "qty": 1, "unit": "yil", "unitPrice": 1640000, "lineTotal": 1640000 },
+      { "product": "Lojistik ve Dagitim Hizmeti", "sku": "AMB-2027-LOJ", "qty": 1, "unit": "yil", "unitPrice": 770000, "lineTotal": 770000 }
+    ]
   },
   {
     "id": 4,
@@ -316,12 +329,16 @@ export const emails: EmailData[] = [
         "0.4s"
       ]
     ],
-    "draft": "Sayin Burak Bey,\nAnaliz baslatti, 48 saat.",
+    "draft": "Sayin Burak Bey,\nLot 4471 ile ilgili kalite sikayetiniz icin analiz baslatilmistir.\n\nIlgili lot detayi:\n1) Enjeksiyon Kovan, POM — 12 parca x 8.250 TL\n2. Enjeksiyon Kapak, ABS — 8 parca x 10.125 TL\n\n3/20 parcada catlak tespit edilmistir. Kalite ekibimiz 48 saat icinde detayli rapor hazirlayacaktir.\nDegisim veya iade icin en kisa surede donus yapacagiz.\n\nSaygilarimizla,\nDealFlow AI",
     "route": {
       "hold": true,
       "title": "Held",
       "text": "Kalite muduru onayi."
-    }
+    },
+    "quoteItems": [
+      { "product": "Enjeksiyon Kovan, POM", "sku": "KOV-POM-4471", "qty": 12, "unit": "adet", "unitPrice": 8250, "lineTotal": 99000 },
+      { "product": "Enjeksiyon Kapak, ABS", "sku": "KAP-ABS-4471", "qty": 8, "unit": "adet", "unitPrice": 10875, "lineTotal": 87000 }
+    ]
   },
   {
     "id": 5,
@@ -386,12 +403,16 @@ export const emails: EmailData[] = [
         "0.8s"
       ]
     ],
-    "draft": "PO onaylandi. 508.800 TL.",
+    "draft": "Sayin Kerem Bey,\nPO-2026-0931 numarali siparisiniz onaylanmistir.\n\nSiparis detayi:\n1) 6205 Rulman (SKF) — 1.200 adet x 185 TL = 222.000 TL\n2) 6305 Rulman (SKF) — 1.200 adet x 232 TL = 278.400 TL\nToplam: 500.400 TL (KDV haric)\n\nTeslimat bu Cuma yapilacaktir.\nIrsaliye ve fatura irtibat kisisine iletilecektir.\n\nSaygilarimizla,\nDealFlow AI",
     "route": {
       "hold": false,
       "title": "Auto-sent",
       "text": "Otomatik gonderildi."
-    }
+    },
+    "quoteItems": [
+      { "product": "6205 Rulman (SKF)", "sku": "6205-SKF", "qty": 1200, "unit": "adet", "unitPrice": 185, "lineTotal": 222000 },
+      { "product": "6305 Rulman (SKF)", "sku": "6305-SKF", "qty": 1200, "unit": "adet", "unitPrice": 232, "lineTotal": 278400 }
+    ]
   },
   {
     "id": 6,

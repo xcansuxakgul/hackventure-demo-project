@@ -1,0 +1,652 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DealFlow AI: prototype</title>
+<!--
+  DealFlow AI (prototype, synthetic data only)
+  Idea: an intelligent B2B sales inbox. Every incoming customer email is classified
+  (intent, objection, urgency, buying signal, approval need), then an AI agent pulls
+  history, applies pricing policy, drafts a reply, and routes exceptions to a human.
+  User: sales managers and account reps at Turkish industrial suppliers.
+  Baseline: ~45 min manual handling per email (read, look up history, price, draft, approve).
+  Target: ~2.4 min per email, with humans only on approval-gated cases.
+-->
+<style>
+  :root{
+    --paper:#F4F2EC; --card:#FFFFFF; --ink:#1A2330; --ink2:#4A5568; --ink3:#8A93A0;
+    --line:#E3DFD4; --navy:#1F3A5F; --teal:#0E7C6B; --teal-bg:#E3F3EF;
+    --amber:#B86E00; --amber-bg:#FCF1DE; --red:#B42318; --red-bg:#FBE7E5;
+    --blue-bg:#E6EEF8; --gray-bg:#EDEBE5;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--paper);color:var(--ink);font:14px/1.45 "Inter",-apple-system,"Segoe UI",Roboto,sans-serif}
+  header{background:var(--navy);color:#fff;padding:0 28px;display:flex;align-items:center;gap:28px;height:56px;position:sticky;top:0;z-index:5}
+  .brand{font-weight:700;letter-spacing:-.01em;font-size:16px}
+  .brand span{opacity:.55;font-weight:500}
+  nav{display:flex;gap:4px;height:100%}
+  nav button{background:none;border:0;color:#C9D4E3;font:inherit;padding:0 14px;cursor:pointer;border-bottom:2px solid transparent;height:100%}
+  nav button:hover{color:#fff}
+  nav button.on{color:#fff;border-bottom-color:#7FD1BF}
+  .who{margin-left:auto;font-size:12.5px;color:#C9D4E3}
+  main{padding:24px 28px 48px;max-width:1280px;margin:0 auto}
+  .view{display:none}.view.on{display:block}
+  h1{font-size:22px;margin:0 0 4px;letter-spacing:-.02em}
+  .sub{color:var(--ink2);margin:0 0 18px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:10px}
+  .pill{display:inline-block;font-size:12px;padding:2px 9px;border-radius:999px;font-weight:500;white-space:nowrap}
+  .p-quote{background:var(--blue-bg);color:var(--navy)}
+  .p-nego{background:var(--amber-bg);color:var(--amber)}
+  .p-renew{background:var(--teal-bg);color:var(--teal)}
+  .p-complaint{background:var(--red-bg);color:var(--red)}
+  .p-po{background:var(--teal-bg);color:var(--teal)}
+  .p-follow{background:var(--gray-bg);color:var(--ink2)}
+  .u-high{background:var(--red-bg);color:var(--red)}
+  .u-med{background:var(--amber-bg);color:var(--amber)}
+  .u-low{background:var(--gray-bg);color:var(--ink2)}
+  .appr-yes{background:var(--amber-bg);color:var(--amber)}
+  .appr-no{background:var(--teal-bg);color:var(--teal)}
+  .mono{font-variant-numeric:tabular-nums}
+  /* inbox */
+  table{width:100%;border-collapse:collapse}
+  th{font-size:12px;text-align:left;color:var(--ink3);font-weight:500;padding:10px 14px;border-bottom:1px solid var(--line);background:#FBFAF7}
+  td{padding:14px;border-bottom:1px solid var(--line);vertical-align:middle}
+  tr.row{cursor:pointer}
+  tr.row:hover td{background:#FBFAF7}
+  tr.row.sel td{background:#F0F5FB}
+  .co{font-weight:600}
+  .contact{font-size:12.5px;color:var(--ink3)}
+  .subj{color:var(--ink2);max-width:320px}
+  .sig{display:flex;align-items:center;gap:8px}
+  .bar{width:70px;height:6px;background:var(--gray-bg);border-radius:3px;overflow:hidden}
+  .bar i{display:block;height:100%;background:var(--teal)}
+  .hint{font-size:12.5px;color:var(--ink3);margin-top:12px}
+  /* classification */
+  .picker{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:18px}
+  .picker button{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:7px 11px;font:inherit;font-size:12.5px;cursor:pointer;color:var(--ink2)}
+  .picker button.on{border-color:var(--navy);color:var(--navy);box-shadow:inset 0 0 0 1px var(--navy)}
+  .grid2{display:grid;grid-template-columns:1.1fr 1fr;gap:18px}
+  .pad{padding:20px}
+  .sec-t{font-size:12px;text-transform:none;color:var(--ink3);font-weight:600;letter-spacing:.02em;margin:0 0 12px}
+  .probrow{display:grid;grid-template-columns:150px 1fr 48px;gap:10px;align-items:center;margin-bottom:9px;font-size:13px}
+  .probtrack{height:8px;background:var(--gray-bg);border-radius:4px;overflow:hidden}
+  .probtrack i{display:block;height:100%;background:var(--navy);transition:width .5s}
+  .kv{display:grid;grid-template-columns:150px 1fr;gap:10px 12px;font-size:13.5px}
+  .kv div:nth-child(odd){color:var(--ink3)}
+  .score{font-size:44px;font-weight:700;letter-spacing:-.03em;line-height:1}
+  .score small{font-size:16px;color:var(--ink3);font-weight:500}
+  .raw{white-space:pre-wrap;font:13px/1.6 ui-monospace,Menlo,monospace;background:#FBFAF7;border:1px solid var(--line);border-radius:8px;padding:14px;color:var(--ink2);display:none;margin-top:10px}
+  .raw.open{display:block}
+  .btn{background:var(--navy);color:#fff;border:0;border-radius:7px;padding:8px 14px;font:inherit;font-weight:500;cursor:pointer}
+  .btn.ghost{background:#fff;color:var(--navy);border:1px solid var(--line)}
+  .btn:hover{filter:brightness(1.08)}
+  .toast{position:fixed;bottom:22px;right:22px;background:var(--ink);color:#fff;padding:12px 16px;border-radius:8px;font-size:13px;opacity:0;transform:translateY(8px);transition:.25s;pointer-events:none}
+  .toast.on{opacity:1;transform:none}
+  /* agent */
+  .steps{list-style:none;margin:0;padding:0}
+  .steps li{display:grid;grid-template-columns:26px 1fr auto;gap:10px;padding:11px 0;border-bottom:1px dashed var(--line);font-size:13.5px}
+  .steps li:last-child{border-bottom:0}
+  .tick{width:20px;height:20px;border-radius:50%;background:var(--teal-bg);color:var(--teal);display:grid;place-items:center;font-size:12px;font-weight:700}
+  .steps .t{color:var(--ink3);font-size:12px;font-variant-numeric:tabular-nums}
+  .steps b{font-weight:600}
+  .draft{background:#FBFAF7;border:1px solid var(--line);border-radius:8px;padding:16px;white-space:pre-wrap;font-size:13.5px;color:var(--ink2)}
+  .route{border-radius:10px;padding:16px 18px;margin-top:16px}
+  .route.hold{background:var(--amber-bg);border:1px solid #EFD9AE}
+  .route.auto{background:var(--teal-bg);border:1px solid #BFE3DA}
+  .route h3{margin:0 0 4px;font-size:15px}
+  .money{display:flex;gap:26px;margin:4px 0 0;flex-wrap:wrap}
+  .money div{font-size:12px;color:var(--ink3)}
+  .money strong{display:block;font-size:20px;color:var(--ink);font-weight:700;letter-spacing:-.01em}
+  /* dashboard */
+  .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:18px}
+  .kpi{padding:18px}
+  .kpi .l{font-size:12.5px;color:var(--ink3)}
+  .kpi .v{font-size:34px;font-weight:700;letter-spacing:-.03em;margin:4px 0 2px}
+  .kpi .d{font-size:12.5px;color:var(--ink2)}
+  .big{font-size:20px;font-weight:700;color:var(--ink)}
+  .hero{background:var(--navy);color:#fff;border-color:var(--navy)}
+  .hero .l,.hero .d{color:#B8C7DB}
+  .hero .v{color:#fff}
+  .stack{display:flex;height:14px;border-radius:7px;overflow:hidden;margin:12px 0 10px}
+  .stack i{display:block}
+  .legend{display:flex;gap:16px;font-size:12.5px;color:var(--ink2);flex-wrap:wrap}
+  .legend span::before{content:"";display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px}
+  .pipe-row{display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--line);font-size:13.5px}
+  .pipe-row:last-child{border-bottom:0}
+  .chart{display:flex;align-items:flex-end;gap:14px;height:180px;padding-top:10px}
+  .chart .col{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;cursor:pointer}
+  .chart .bar2{width:100%;background:var(--navy);border-radius:5px 5px 0 0;transition:opacity .2s;min-height:4px}
+  .chart .col:hover .bar2{opacity:.75}
+  .chart .n{font-size:12px;font-weight:600;margin-bottom:5px}
+  .chart .lab{font-size:11.5px;color:var(--ink2);margin-top:8px;text-align:center}
+  .tl{list-style:none;margin:0;padding:0}
+  .tl li{display:grid;grid-template-columns:56px 14px 1fr;gap:10px;padding:9px 0;font-size:13.5px;position:relative}
+  .tl .time{color:var(--ink3);font-variant-numeric:tabular-nums;font-size:12.5px;padding-top:1px}
+  .tl .dot{width:10px;height:10px;border-radius:50%;margin-top:5px;background:var(--navy)}
+  .tl .dot.g{background:var(--teal)}.tl .dot.a{background:var(--amber)}.tl .dot.r{background:var(--red)}
+  .tl small{color:var(--ink3)}
+  .row2{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:18px}
+  @media (max-width:900px){.grid2,.row2{grid-template-columns:1fr}.kpis{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">DealFlow AI <span>· Sales Inbox</span></div>
+  <nav>
+    <button class="on" data-view="inbox">Email Inbox</button>
+    <button data-view="class">Classification</button>
+    <button data-view="agent">Agent Actions</button>
+    <button data-view="dash">Dashboard</button>
+  </nav>
+  <div class="who">Ayşe Demir · Satış Müdürü · Kuzey Bölge</div>
+</header>
+
+<main>
+
+<!-- ============ 1. INBOX ============ -->
+<section class="view on" id="v-inbox">
+  <h1>Inbox</h1>
+  <p class="sub">6 new B2B emails · sorted by urgency · click a row to see the AI classification</p>
+  <div class="card">
+    <table>
+      <thead><tr>
+        <th>Company</th><th>Subject</th><th>Intent</th><th>Urgency</th><th>Buying signal</th><th>Approval</th>
+      </tr></thead>
+      <tbody id="inboxBody"></tbody>
+    </table>
+  </div>
+  <p class="hint">Tip: rows marked "Approval needed" are held by the agent until a human signs off.</p>
+</section>
+
+<!-- ============ 2. CLASSIFICATION ============ -->
+<section class="view" id="v-class">
+  <h1>Classification detail</h1>
+  <p class="sub">What the decision model inferred from the email, before any action was taken</p>
+  <div class="picker" data-picker></div>
+  <div class="grid2">
+    <div>
+      <div class="card pad" style="margin-bottom:18px">
+        <p class="sec-t">Intent probability</p>
+        <div id="intentBars"></div>
+      </div>
+      <div class="card pad">
+        <p class="sec-t">Raw email</p>
+        <div id="rawMeta" style="font-size:13px;color:var(--ink2);margin-bottom:6px"></div>
+        <button class="btn ghost" id="rawBtn">Show raw email</button>
+        <div class="raw" id="rawText"></div>
+      </div>
+    </div>
+    <div>
+      <div class="card pad" style="margin-bottom:18px">
+        <p class="sec-t">Classification</p>
+        <div class="kv" id="classKv"></div>
+      </div>
+      <div class="card pad" style="margin-bottom:18px;display:flex;gap:26px;align-items:center">
+        <div>
+          <p class="sec-t" style="margin-bottom:6px">Buying signal</p>
+          <div class="score" id="sigScore"></div>
+        </div>
+        <div style="flex:1;font-size:13px;color:var(--ink2)" id="sigText"></div>
+      </div>
+      <div class="card pad">
+        <p class="sec-t">Primary objection</p>
+        <div id="objBox"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 3. AGENT ============ -->
+<section class="view" id="v-agent">
+  <h1>Agent actions</h1>
+  <p class="sub">What the agent did for this email, and why it was sent or held for a human</p>
+  <div class="picker" data-picker></div>
+  <div class="grid2">
+    <div>
+      <div class="card pad" style="margin-bottom:18px">
+        <p class="sec-t">Steps taken</p>
+        <ul class="steps" id="agentSteps"></ul>
+      </div>
+      <div class="card pad">
+        <p class="sec-t">Pricing</p>
+        <div id="priceBox"></div>
+      </div>
+    </div>
+    <div>
+      <div class="card pad">
+        <p class="sec-t">Drafted response</p>
+        <div class="draft" id="draftBox"></div>
+        <div id="routeBox"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 4. DASHBOARD ============ -->
+<section class="view" id="v-dash">
+  <h1>Today, Kuzey Bölge</h1>
+  <p class="sub">Monday, 12 December 2026 · processed by DealFlow AI</p>
+  <div class="kpis">
+    <div class="card kpi"><div class="l">Emails processed today</div><div class="v">12</div><div class="d">9 auto-handled · 3 sent for approval</div></div>
+    <div class="card kpi"><div class="l">Avg processing time</div><div class="v">2.4 min</div><div class="d">vs ~45 min manual baseline</div></div>
+    <div class="card kpi hero"><div class="l">Hours saved today</div><div class="v">8.5 h</div><div class="d">12 emails × ~42.6 min saved</div></div>
+    <div class="card kpi"><div class="l">Open pipeline</div><div class="v">₺2.17M</div><div class="d">4 deals pending</div></div>
+  </div>
+
+  <div class="row2" style="margin-top:0">
+    <div class="card pad">
+      <p class="sec-t">Deal pipeline (this month)</p>
+      <div class="stack">
+        <i style="width:55%;background:var(--teal)"></i>
+        <i style="width:20%;background:var(--red)"></i>
+        <i style="width:25%;background:var(--amber)"></i>
+      </div>
+      <div class="legend" style="margin-bottom:12px">
+        <span style="--c:var(--teal)">Won</span>
+        <span style="--c:var(--red)">Lost</span>
+        <span style="--c:var(--amber)">Pending</span>
+      </div>
+      <style>.legend span:nth-child(1)::before{background:var(--teal)}.legend span:nth-child(2)::before{background:var(--red)}.legend span:nth-child(3)::before{background:var(--amber)}</style>
+      <div class="pipe-row"><span>Won · 5 deals</span><span class="mono"><b>₺3.82M</b></span></div>
+      <div class="pipe-row"><span>Lost · 2 deals</span><span class="mono"><b>₺940K</b></span></div>
+      <div class="pipe-row"><span>Pending · 4 deals</span><span class="mono"><b>₺2.17M</b></span></div>
+    </div>
+
+    <div class="card pad">
+      <p class="sec-t">Intents today (emails)</p>
+      <div class="chart" id="chart"></div>
+    </div>
+  </div>
+
+  <div class="row2">
+    <div class="card pad">
+      <p class="sec-t">Processing time: AI vs manual</p>
+      <div class="probrow" style="grid-template-columns:110px 1fr 70px"><span>DealFlow AI</span><div class="probtrack"><i style="width:5.3%;background:var(--teal)"></i></div><span class="mono">2.4 min</span></div>
+      <div class="probrow" style="grid-template-columns:110px 1fr 70px"><span>Manual</span><div class="probtrack"><i style="width:100%;background:var(--ink3)"></i></div><span class="mono">~45 min</span></div>
+      <p class="hint" style="margin-top:14px">Manual = read, look up CRM history, price, draft, get approval.</p>
+    </div>
+    <div class="card pad">
+      <p class="sec-t">Action timeline (today)</p>
+      <ul class="tl" id="timeline"></ul>
+    </div>
+  </div>
+</section>
+
+</main>
+<div class="toast" id="toast"></div>
+
+<script>
+/* ---------- synthetic data (all fictional) ---------- */
+const EMAILS = [
+  {
+    id:1, company:"Anadolu Çelik Yapı A.Ş.", contact:"Selin Aksoy · Satınalma Müdürü",
+    subject:"Teklif talebi: S355 HEA 200 profil, 48 ton", time:"09:12",
+    intent:"quote", urgency:"high", signal:8, approval:true,
+    intentProbs:[["Quotation request",78],["Negotiation",12],["Purchase order",6],["Follow-up",4]],
+    objection:{type:"Timing",conf:62,note:"Needs delivery before 20 Ocak for site schedule"},
+    sigText:"Explicit volume (48 t) and a delivery deadline. Competitor quote mentioned, so speed matters.",
+    raw:`Merhaba Ayşe Hanım,
+
+Ekim ayındaki HEA 200 siparişimizin ardından yeni bir yapı projesi için S355JR HEA 200 profil ihtiyacımız oluştu. Toplam 48 ton, 6 metre boy.
+
+Teslimatın 20 Ocak'a kadar şantiyeye ulaşması gerekiyor. Başka bir tedarikçiden de teklif aldık, bu hafta içinde karar vereceğiz. Fiyat ve teslim süresi tekliflerinizi görmek isteriz.
+
+Teşekkürler,
+Selin Aksoy
+Anadolu Çelik Yapı A.Ş. · Satınalma`,
+    history:{deals:14, won:12, spent:"₺6.240.000", last:"Ekim 2026 · HEA 200, 31 t", note:"Ödeme: 30 gün vade, sorunsuz"},
+    base:38500, unit:"₺/ton", qty:48, qtyLabel:"48 ton",
+    requestedDisc:null, appliedDisc:6, policy:"Hacim İskontosu · Kademe 3 (≥40 ton) = %6",
+    steps:[
+      ["Email classified as quotation request","0.8 sn"],
+      ["Customer history retrieved from CRM (14 deals, ₺6.24M lifetime)","1.1 sn"],
+      ["Pricing policy applied: Hacim İskontosu Kademe 3 (%6)","0.4 sn"],
+      ["Stock check: 52 t available at Gebze depot","0.6 sn"],
+      ["Delivery slot checked against 20 Ocak deadline","0.5 sn"],
+      ["Quote drafted in Turkish, tone: formal, competitive","2.1 sn"]
+    ],
+    draft:`Sayın Selin Hanım,
+
+Talebiniz için teşekkür ederiz. HEA 200 (S355JR), 48 ton, 6 m boy için teklifimiz aşağıdadır:
+
+• Birim fiyat: ₺38.500/ton (liste)
+• Hacim iskontosu (%6): −₺110.880
+• Toplam (KDV hariç): ₺1.736.880
+
+Stoğumuz Gebze deposunda mevcut. 20 Ocak tarihine uygun sevkiyat planlayabiliriz.
+
+Teklif 7 gün geçerlidir. Sorularınız için hazırım.
+
+Saygılarımla,
+Ayşe Demir · Satış Müdürü`,
+    route:{hold:true, title:"Held for approval", text:"Toplam ₺1.74M, ₺1.5M onay eşiğinin üzerinde. Satış müdürü onayı gerekli."}
+  },
+  {
+    id:2, company:"Marmara Pompa Sanayi Ltd. Şti.", contact:"Emre Tunç · Tesis Müdürü",
+    subject:"Fiyat itirazı: 12 adet santrifüj pompa", time:"10:03",
+    intent:"nego", urgency:"medium", signal:7, approval:true,
+    intentProbs:[["Negotiation",71],["Quotation request",16],["Purchase order",8],["Complaint",5]],
+    objection:{type:"Price",conf:71,note:"Asks for 11% off, says current quote is 15% above competitor"},
+    sigText:"Strong intent to buy, price is the only blocker. Discount request is above the auto-approval limit.",
+    raw:`Ayşe Hanım merhaba,
+
+Gönderdiğiniz 12 adet KSB-tipi santrifüj pompa teklifini inceledik. Rakip bir firmadan benzer özellikte pompa için %15 daha düşük fiyat aldık.
+
+Bütçemiz dahilinde kalabilmek için %11 iskonto yapabilirseniz bu hafta siparişi onaylayabiliriz. Teslimat 3 hafta içinde olabilir.
+
+İyi çalışmalar,
+Emre Tunç
+Marmara Pompa Sanayi`,
+    history:{deals:6, won:4, spent:"₺1.120.000", last:"Mart 2026 · 4 pompa", note:"Bir kez gecikmeli ödeme (12 gün)"},
+    base:74900, unit:"₺/adet", qty:12, qtyLabel:"12 adet",
+    requestedDisc:11, appliedDisc:8, policy:"Satış İskontosu · Otomatik sınır = %8 · Üstü onay gerektirir",
+    steps:[
+      ["Email classified as negotiation (price objection)","0.7 sn"],
+      ["Customer history retrieved (6 deals, ₺1.12M lifetime)","0.9 sn"],
+      ["Requested discount extracted: %11","0.3 sn"],
+      ["Pricing policy applied: otomatik sınır %8","0.4 sn"],
+      ["Counter-offer calculated at %8 (max auto)","0.5 sn"],
+      ["Quote drafted with payment-term option","1.9 sn"]
+    ],
+    draft:`Sayın Emre Bey,
+
+Geri bildiriminiz için teşekkür ederiz. 12 adet pompa için size %8 iskonto ile bir teklif hazırladık:
+
+• Liste toplamı: ₺898.800
+• İskonto (%8): −₺71.904
+• Toplam (KDV hariç): ₺826.896
+
+Ek olarak 3 hafta teslimat ve 45 gün vade seçeneğini sunabiliriz. Bu hafta içinde siparişe dönüşürseniz teslimat programına alabiliriz.
+
+Saygılarımla,
+Ayşe Demir`,
+    route:{hold:true, title:"Held for approval", text:"Talep edilen %11, otomatik sınır olan %8'i aşıyor. Satış müdürü karar verecek."}
+  },
+  {
+    id:3, company:"Ege Ambalaj San. A.Ş.", contact:"Derya Kaya · Genel Müdür Yrd.",
+    subject:"Yıllık sözleşme yenileme 2027", time:"11:40",
+    intent:"renew", urgency:"low", signal:9, approval:true,
+    intentProbs:[["Renewal",84],["Negotiation",9],["Follow-up",5],["Quotation request",2]],
+    objection:{type:"Contractual",conf:54,note:"Asks for 90-day payment terms; policy max is 60 days"},
+    sigText:"Renewal of a 2.4M TRY yearly contract. Very high intent to stay; payment terms are the only open point.",
+    raw:`Merhaba Ayşe Hanım,
+
+2026 sözleşmemiz Aralık sonunda bitiyor. 2027 için yenilemek istiyoruz, hacim aynı kalacak (yaklaşık 2,4 milyon TL/yıl).
+
+Tek talebimiz ödeme vadesi. Son dönemde nakit akışımız nedeniyle 90 güne çıkarılmasını rica ediyoruz. Bunun dışında şartlar aynı kalabilir.
+
+Saygılarımızla,
+Derya Kaya
+Ege Ambalaj San. A.Ş.`,
+    history:{deals:9, won:9, spent:"₺9.870.000", last:"Yıllık sözleşme 2026 · ₺2.41M", note:"Hiç geç ödeme yok"},
+    base:2410000, unit:"₺/yıl", qty:1, qtyLabel:"Yıllık sözleşme",
+    requestedDisc:0, appliedDisc:0, policy:"Ödeme Vadesi Politikası · Maks. 60 gün · 90 gün için Finans onayı",
+    steps:[
+      ["Email classified as renewal (contract ends Dec 31)","0.8 sn"],
+      ["Customer history retrieved (9 deals, ₺9.87M, 0 late payments)","1.0 sn"],
+      ["Contract value confirmed: ₺2.41M/yr","0.3 sn"],
+      ["Payment-term request (90 gün) checked against policy (maks. 60)","0.4 sn"],
+      ["Renewal draft prepared with 60-day term and option to review","1.6 sn"]
+    ],
+    draft:`Sayın Derya Hanım,
+
+2027 yenilemesi için teşekkür ederiz. Mevcut şartların büyük bölümünü koruyarak yenileme taslağını hazırladık.
+
+Ödeme vadesi konusunda standart politikamız 60 gündür. Geçmiş ödeme performansınız göz önünde bulundurularak, bu talebinizi finans ekibimizle birlikte değerlendirmek isteriz.
+
+Toplantı için uygun bir zaman önerir misiniz?
+
+Saygılarımla,
+Ayşe Demir`,
+    route:{hold:true, title:"Held for approval", text:"90 gün vade, politika dışı. Finans onayı gerekli. Taslak, yanıt beklemeden gönderilmedi."}
+  },
+  {
+    id:4, company:"Kocaeli Plastik Enj. Ltd.", contact:"Burak Yılmaz · Kalite Sorumlusu",
+    subject:"Şikayet: PP enjeksiyon lot 4471, çatlak", time:"12:18",
+    intent:"complaint", urgency:"high", signal:2, approval:true,
+    intentProbs:[["Complaint",88],["Follow-up",6],["Negotiation",4],["Quotation request",2]],
+    objection:{type:"Technical",conf:80,note:"Cracking in 3 of 20 test parts, lot 4471"},
+    sigText:"Low buying signal right now. The customer is unhappy and may pause orders until resolved.",
+    raw:`Ayşe Hanım,
+
+Geçen hafta teslim aldığımız PP enjeksiyon hammaddesi lot 4471'de, test üretiminde 20 parçadan 3'ünde çatlak gördük. Üretim hattımız bu lot ile durdu.
+
+Acil dönüş bekliyoruz. Lot için analiz raporu ve değişim seçenekleri lazım.
+
+Burak Yılmaz
+Kocaeli Plastik Enj. Ltd. Şti.`,
+    history:{deals:11, won:10, spent:"₺3.310.000", last:"Kasım 2026 · PP 25 kg, 40 çuval", note:"İlk kalite şikayeti"},
+    base:186000, unit:"₺ iade tutarı", qty:1, qtyLabel:"Lot 4471 (değer)",
+    requestedDisc:null, appliedDisc:0, policy:"Kalite İade Politikası · Lot değeri üzerinde kalite müdürü onayı",
+    steps:[
+      ["Email classified as complaint (technical, lot 4471)","0.6 sn"],
+      ["Lot number matched to delivery record (Kasım 2026)","0.8 sn"],
+      ["Customer history retrieved (first quality complaint)","0.9 sn"],
+      ["Quality hold placed on lot 4471 remaining stock","0.4 sn"],
+      ["Credit note draft prepared (₺186.000)","1.1 sn"],
+      ["Acknowledgment drafted, analysis request sent to QA","1.2 sn"]
+    ],
+    draft:`Sayın Burak Bey,
+
+Bildiriminiz için teşekkür ederiz ve özür dileriz. Lot 4471 için satış sonrası kalite ekibimiz analiz sürecini başlattı.
+
+• Kalan stok karantinaya alındı
+• Analiz raporu 48 saat içinde paylaşılacak
+• Değişim veya iade seçenekleri kalite müdürü onayından sonra size iletilecek
+
+Telefonla da ulaşabilirim.
+
+Ayşe Demir`,
+    route:{hold:true, title:"Held for approval", text:"Kalite iadesi (₺186.000). Kalite müdürü onayı gerekli. Yalnızca bilgilendirme yanıtı hazırlandı."}
+  },
+  {
+    id:5, company:"Tekno Vida Otomotiv A.Ş.", contact:"Kerem Şahin · Lojistik Sorumlusu",
+    subject:"Sipariş: PO-2026-0931, rulman 6205", time:"13:05",
+    intent:"po", urgency:"medium", signal:10, approval:false,
+    intentProbs:[["Purchase order",93],["Follow-up",4],["Quotation request",2],["Negotiation",1]],
+    objection:{type:"Timing",conf:12,note:"Requests Friday delivery, low risk"},
+    sigText:"Confirmed purchase order at the agreed price. Ready to convert.",
+    raw:`Merhaba,
+
+PO-2026-0931 numaralı siparişimizi ekte gönderiyoruz.
+Ürün: Rulman 6205-2RS, 2.400 adet, birim fiyat ₺212 (mevcut teklifle aynı).
+Teslimat: Cuma, Dilovası deposu.
+
+Teşekkürler,
+Kerem Şahin
+Tekno Vida Otomotiv A.Ş.`,
+    history:{deals:22, won:21, spent:"₺14.700.000", last:"Kasım 2026 · Rulman 6205, 1.800 adet", note:"En yüksek hacimli müşteri"},
+    base:212, unit:"₺/adet", qty:2400, qtyLabel:"2.400 adet",
+    requestedDisc:0, appliedDisc:0, policy:"Mevcut teklif fiyatı · İskonto uygulanmadı",
+    steps:[
+      ["Email classified as purchase order (PO-2026-0931)","0.5 sn"],
+      ["PO matched to open quote (price ₺212, same as offer)","0.6 sn"],
+      ["Stock check: 3.100 adet available at Dilovası","0.5 sn"],
+      ["Delivery slot booked for Friday","0.7 sn"],
+      ["Order confirmation sent automatically (₺508.800)","0.8 sn"]
+    ],
+    draft:`Merhaba Kerem Bey,
+
+PO-2026-0931 siparişinizi aldık. Toplam ₺508.800 (KDV hariç) tutarındaki 2.400 adet rulman 6205-2RS, Cuma günü Dilovası deposundan sevk edilecek.
+
+İyi çalışmalar,
+DealFlow Satış Ekibi`,
+    route:{hold:false, title:"Auto-sent", text:"Fiyat mevcut teklifle aynı, stok yeterli, tutar ₺1.5M eşiğinin altında. Onay gerekmedi."}
+  },
+  {
+    id:6, company:"Bursa Tekstil Makina A.Ş.", contact:"Nilgün Arslan · Satın Alma Uzmanı",
+    subject:"Takip: fuar görüşmesi, dönüş", time:"14:27",
+    intent:"followup", urgency:"low", signal:5, approval:false,
+    intentProbs:[["Follow-up",74],["Quotation request",14],["Negotiation",8],["Renewal",4]],
+    objection:{type:"Timing",conf:45,note:"Budget review in Feb, no decision before then"},
+    sigText:"Warm lead from the fair. Interested, but no decision before the February budget review.",
+    raw:`Merhaba Ayşe Hanım,
+
+Geçen ay fuarda konuştuğumuz hidrolik silindir konusunu düşünüyorduk. Bütçe görüşmesi Şubat'ta olacak, o zamana kadar elimizde detaylı bir katalog ve referans listesi olursa iyi olur.
+
+Müsait olduğunuzda kısa bir not atarsanız sevinirim.
+
+Nilgün Arslan`,
+    history:{deals:1, won:0, spent:"₺0", last:"Fuar görüşmesi · Kasım 2026", note:"Yeni potansiyel müşteri"},
+    base:0, unit:"", qty:0, qtyLabel:"–",
+    requestedDisc:0, appliedDisc:0, policy:"Takip Politikası · Katalog ve referans listesi gönderimi",
+    steps:[
+      ["Email classified as follow-up (fair lead)","0.6 sn"],
+      ["Customer history retrieved (new lead, no sales yet)","0.5 sn"],
+      ["Reference list selected: 3 hydraulic cylinder projects","0.8 sn"],
+      ["Catalog attached (HS-Serisi 2026)","0.3 sn"],
+      ["Follow-up with reminder for Feb budget cycle scheduled","0.4 sn"]
+    ],
+    draft:`Merhaba Nilgün Hanım,
+
+Fuardaki görüşmemiz için teşekkür ederiz. HS-Serisi 2026 kataloğumuzu ve benzer projelerden üç referans listesini ekte paylaşıyorum.
+
+Şubat bütçe döneminde size yeniden ulaşmak isterim. O zamana kadar sorularınız için buradayım.
+
+Saygılarımla,
+Ayşe Demir`,
+    route:{hold:false, title:"Auto-sent", text:"Düşük tutar, iskonto yok, yalnızca katalog. Onay gerekmedi. Şubat için hatırlatıcı kuruldu."}
+  }
+];
+
+const LABEL = {quote:"Quotation request", nego:"Negotiation", renew:"Renewal", complaint:"Complaint", po:"Purchase order", followup:"Follow-up"};
+const PILL = {quote:"p-quote", nego:"p-nego", renew:"p-renew", complaint:"p-complaint", po:"p-po", followup:"p-follow"};
+const URG = {high:"High", medium:"Medium", low:"Low"};
+const fmtTL = n => "₺" + Math.round(n).toLocaleString("tr-TR");
+
+let sel = 0; // selected email index
+
+/* ---------- navigation ---------- */
+function show(view){
+  document.querySelectorAll("nav button").forEach(b => b.classList.toggle("on", b.dataset.view===view));
+  document.querySelectorAll(".view").forEach(v => v.classList.remove("on"));
+  document.getElementById("v-"+view).classList.add("on");
+  window.scrollTo(0,0);
+}
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => show(b.dataset.view));
+
+function toast(msg){
+  const t = document.getElementById("toast");
+  t.textContent = msg; t.classList.add("on");
+  clearTimeout(t._h); t._h = setTimeout(()=>t.classList.remove("on"), 2200);
+}
+
+/* ---------- inbox ---------- */
+function renderInbox(){
+  document.getElementById("inboxBody").innerHTML = EMAILS.map((e,i)=>`
+    <tr class="row ${i===sel?'sel':''}" data-i="${i}">
+      <td><div class="co">${e.company}</div><div class="contact">${e.contact}</div></td>
+      <td class="subj">${e.subject}<div class="contact">${e.time}</div></td>
+      <td><span class="pill ${PILL[e.intent]}">${LABEL[e.intent]}</span></td>
+      <td><span class="pill u-${e.urgency==='high'?'high':e.urgency==='medium'?'med':'low'}">${URG[e.urgency]}</span></td>
+      <td><div class="sig"><div class="bar"><i style="width:${e.signal*10}%"></i></div><span class="mono">${e.signal}/10</span></div></td>
+      <td><span class="pill ${e.approval?'appr-yes':'appr-no'}">${e.approval?'Approval needed':'Auto-handled'}</span></td>
+    </tr>`).join("");
+  document.querySelectorAll("#inboxBody tr").forEach(tr => tr.onclick = () => {
+    sel = +tr.dataset.i; renderInbox(); renderAll(); show("class");
+  });
+}
+
+/* ---------- pickers ---------- */
+function renderPickers(){
+  document.querySelectorAll("[data-picker]").forEach(p => {
+    p.innerHTML = EMAILS.map((e,i)=>`<button data-i="${i}" class="${i===sel?'on':''}">${e.company.split(" ")[0]}</button>`).join("");
+    p.querySelectorAll("button").forEach(b => b.onclick = () => { sel = +b.dataset.i; renderAll(); });
+  });
+}
+
+/* ---------- classification ---------- */
+function renderClass(){
+  const e = EMAILS[sel];
+  document.getElementById("intentBars").innerHTML = e.intentProbs.map(([l,p],i)=>`
+    <div class="probrow"><span>${l}</span><div class="probtrack"><i style="width:${p}%;${i?'background:var(--ink3)':''}"></i></div><span class="mono" style="text-align:right">${p}%</span></div>`).join("");
+  document.getElementById("rawMeta").innerHTML = `<b>${e.company}</b> · ${e.contact} · ${e.time}`;
+  document.getElementById("rawText").textContent = e.raw;
+  document.getElementById("rawText").classList.remove("open");
+  document.getElementById("rawBtn").textContent = "Show raw email";
+  document.getElementById("classKv").innerHTML = `
+    <div>Primary intent</div><div><span class="pill ${PILL[e.intent]}">${LABEL[e.intent]}</span></div>
+    <div>Urgency</div><div><span class="pill u-${e.urgency==='high'?'high':e.urgency==='medium'?'med':'low'}">${URG[e.urgency]}</span></div>
+    <div>Approval needed</div><div><span class="pill ${e.approval?'appr-yes':'appr-no'}">${e.approval?'Yes':'No'}</span></div>
+    <div>Confidence (intent)</div><div class="mono">${e.intentProbs[0][1]}%</div>
+    <div>Model</div><div>Decision model · email intent v3</div>`;
+  document.getElementById("sigScore").innerHTML = `${e.signal}<small> / 10</small>`;
+  document.getElementById("sigText").textContent = e.sigText;
+  document.getElementById("objBox").innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+      <span class="big">${e.objection.type}</span><span class="mono" style="font-weight:600">${e.objection.conf}% confidence</span>
+    </div>
+    <div class="probtrack" style="margin-bottom:10px"><i style="width:${e.objection.conf}%;background:var(--amber)"></i></div>
+    <div style="font-size:13.5px;color:var(--ink2)">${e.objection.note}</div>`;
+}
+document.getElementById("rawBtn").onclick = () => {
+  const r = document.getElementById("rawText"), open = r.classList.toggle("open");
+  document.getElementById("rawBtn").textContent = open ? "Hide raw email" : "Show raw email";
+};
+
+/* ---------- agent ---------- */
+function renderAgent(){
+  const e = EMAILS[sel];
+  let t = 0;
+  document.getElementById("agentSteps").innerHTML = e.steps.map(([s,d])=>`
+    <li><span class="tick">✓</span><span>${s}</span><span class="t">${d}</span></li>`).join("");
+  const p = e.base && e.qty ? e.base*e.qty : 0;
+  const disc = p*e.appliedDisc/100, fin = p-disc;
+  document.getElementById("priceBox").innerHTML = e.base ? `
+    <div style="font-size:13px;color:var(--ink2);margin-bottom:10px">${e.policy}</div>
+    <div class="money">
+      <div>List total<strong class="mono">${fmtTL(p)}</strong></div>
+      <div>Discount applied<strong class="mono">${e.appliedDisc}%</strong></div>
+      <div>Offer (KDV hariç)<strong class="mono">${fmtTL(fin)}</strong></div>
+    </div>
+    ${e.requestedDisc!=null && e.requestedDisc>0 ? `<p class="hint" style="margin-top:12px">Customer asked for %${e.requestedDisc}. Agent offered %${e.appliedDisc} (policy max).</p>`:""}
+    <p class="hint">${e.qtyLabel} · ${e.base.toLocaleString("tr-TR")} ${e.unit}</p>`
+    : `<div style="font-size:13px;color:var(--ink2)">${e.policy}</div><p class="hint">No price in this email. Agent did not quote.</p>`;
+  document.getElementById("draftBox").textContent = e.draft;
+  const r = e.route;
+  document.getElementById("routeBox").innerHTML = `
+    <div class="route ${r.hold?'hold':'auto'}">
+      <h3>${r.hold?'⏸':'✓'} ${r.title}</h3>
+      <div style="font-size:13.5px;color:var(--ink2)">${r.text}</div>
+      <div style="display:flex;gap:8px;margin-top:12px">
+        ${r.hold
+          ? `<button class="btn" data-act="approve">Approve & send</button><button class="btn ghost" data-act="edit">Edit draft</button>`
+          : `<button class="btn ghost" data-act="view">View sent email</button>`}
+      </div>
+    </div>`;
+  document.querySelectorAll("#routeBox [data-act]").forEach(b => b.onclick = () => {
+    const a = b.dataset.act;
+    if(a==="approve"){ r.hold=false; r.title="Approved & sent"; r.text="Sales manager approved. Email sent 2 sn ago."; toast("Sent to "+e.company); renderAgent(); }
+    if(a==="edit"){ toast("Draft opened in editor (prototype)"); }
+    if(a==="view"){ toast("Opened sent email (prototype)"); }
+  });
+}
+
+/* ---------- dashboard ---------- */
+function renderDash(){
+  const counts = {};
+  EMAILS.forEach(e => counts[e.intent]=(counts[e.intent]||0));
+  const intents = [["Quotation",4],["Negotiation",3],["Purchase order",2],["Renewal",1],["Complaint",1],["Follow-up",1]];
+  const max = Math.max(...intents.map(i=>i[1]));
+  document.getElementById("chart").innerHTML = intents.map(([l,n])=>`
+    <div class="col" title="${l}: ${n} emails"><div class="n mono">${n}</div><div class="bar2" style="height:${n/max*100}%"></div><div class="lab">${l}</div></div>`).join("");
+  const tl = [
+    ["09:12","g","Classified quotation request from Anadolu Çelik","AI · 2.4 min"],
+    ["09:14","g","Quote drafted, held for approval (₺1.74M)","Approval queue"],
+    ["10:03","a","Pricing negotiation: Marmara Pompa asked 11%","Capped at 8% (policy)"],
+    ["11:40","a","Renewal: Ege Ambalaj asked 90-day terms","Finance review"],
+    ["12:18","r","Quality complaint, lot 4471. Stock on hold","QA notified"],
+    ["13:05","g","PO-2026-0931 auto-confirmed (₺508.800)","Auto-sent"],
+    ["14:27","g","Follow-up with catalog sent to Bursa Tekstil","Reminder set for Feb"]
+  ];
+  document.getElementById("timeline").innerHTML = tl.map(([t,c,s,m])=>`
+    <li><span class="time">${t}</span><span class="dot ${c}"></span><span>${s}<br><small>${m}</small></span></li>`).join("");
+}
+
+function renderAll(){ renderPickers(); renderClass(); renderAgent(); renderInbox(); }
+renderInbox(); renderAll(); renderDash();
+</script>
+</body>
+</html>

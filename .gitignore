@@ -1,0 +1,6 @@
+# HackVenture Factory
+.env
+.env.*
+!.env.example
+node_modules/
+.factory/run/
